@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>PullUp Form</title>
+<meta name="description" content="Pull-up tracker that watches your back angle and counts good-form reps.">
+<link rel="manifest" href="manifest.json">
+<meta name="theme-color" content="#0b1020">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="PullUp Form">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="icon" type="image/png" href="icon-180.png">
+<style>
+  :root {
+    --good: #34d399;
+    --bad: #f87171;
+    --warn: #fbbf24;
+    --bg: #0b1020;
+    --panel: rgba(11, 16, 32, 0.72);
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; background: var(--bg); color: #e5e7eb;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    touch-action: manipulation; }
+  #stage { position: fixed; inset: 0; }
+  video, #overlay { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+  video.mirror, #overlay.mirror { transform: scaleX(-1); }
+
+  #flash { position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.5s ease-out; }
+  #flash.good { background: radial-gradient(circle, transparent 30%, rgba(52,211,153,0.55)); }
+  #flash.bad  { background: radial-gradient(circle, transparent 30%, rgba(248,113,113,0.55)); }
+  #flash.show { opacity: 1; transition: none; }
+
+  header { position: fixed; top: 0; left: 0; right: 0; display: flex; justify-content: space-between;
+    align-items: stretch; gap: 8px; padding: calc(env(safe-area-inset-top) + 8px) 12px 8px; }
+  .counter { flex: 1; background: var(--panel); backdrop-filter: blur(10px); border-radius: 16px;
+    padding: 8px 4px; text-align: center; border: 1px solid rgba(255,255,255,0.08); }
+  .counter .num { font-size: 40px; font-weight: 800; line-height: 1.05; font-variant-numeric: tabular-nums; }
+  .counter .lbl { font-size: 11px; letter-spacing: 0.12em; text-transform: uppercase; opacity: 0.75; }
+  #goodNum { color: var(--good); }
+  #badNum { color: var(--bad); }
+
+  #angleBox .num { font-size: 40px; }
+  #angleBox.ok .num { color: var(--good); }
+  #angleBox.over .num { color: var(--bad); }
+
+  #hint { position: fixed; left: 50%; transform: translateX(-50%); bottom: calc(env(safe-area-inset-bottom) + 92px);
+    background: var(--panel); backdrop-filter: blur(10px); border: 1px solid rgba(255,255,255,0.08);
+    padding: 8px 18px; border-radius: 999px; font-size: 15px; font-weight: 600; white-space: nowrap;
+    max-width: 92vw; overflow: hidden; text-overflow: ellipsis; }
+
+  footer { position: fixed; bottom: 0; left: 0; right: 0; display: flex; justify-content: center; gap: 10px;
+    padding: 10px 12px calc(env(safe-area-inset-bottom) + 12px); }
+  button { background: var(--panel); backdrop-filter: blur(10px); color: #e5e7eb;
+    border: 1px solid rgba(255,255,255,0.12); border-radius: 14px; padding: 12px 16px;
+    font-size: 15px; font-weight: 600; }
+  button:active { background: rgba(255,255,255,0.15); }
+  #startBtn { position: fixed; inset: 0; margin: auto; width: min(80vw, 340px); height: 120px;
+    font-size: 24px; background: #1d4ed8; border: none; border-radius: 20px; z-index: 30; }
+  #startBtn small { display: block; font-size: 13px; font-weight: 400; opacity: 0.8; margin-top: 6px; }
+
+  #settings { position: fixed; inset: 0; background: rgba(0,0,0,0.6); display: none;
+    align-items: flex-end; z-index: 40; }
+  #settings.open { display: flex; }
+  #settingsPanel { background: #131a30; width: 100%; border-radius: 20px 20px 0 0;
+    padding: 20px 20px calc(env(safe-area-inset-bottom) + 24px); }
+  #settingsPanel h2 { font-size: 17px; margin-bottom: 16px; }
+  .setting { margin-bottom: 18px; }
+  .setting label { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 8px; }
+  .setting input[type=range] { width: 100%; }
+  .setting .row { display: flex; justify-content: space-between; align-items: center; font-size: 15px; }
+  .switch { position: relative; width: 50px; height: 30px; }
+  .switch input { opacity: 0; width: 0; height: 0; }
+  .switch span { position: absolute; inset: 0; background: #374151; border-radius: 999px; transition: 0.2s; }
+  .switch span::before { content: ""; position: absolute; width: 24px; height: 24px; left: 3px; top: 3px;
+    background: white; border-radius: 50%; transition: 0.2s; }
+  .switch input:checked + span { background: var(--good); }
+  .switch input:checked + span::before { transform: translateX(20px); }
+  #doneBtn { width: 100%; background: #1d4ed8; border: none; margin-top: 4px; }
+  .note { font-size: 12px; opacity: 0.65; line-height: 1.45; margin-top: 12px; }
+</style>
+</head>
+<body>
+<div id="stage">
+  <video id="video" playsinline muted autoplay></video>
+  <canvas id="overlay"></canvas>
+</div>
+<div id="flash"></div>
+
+<header hidden id="hud">
+  <div class="counter"><div class="num" id="goodNum">0</div><div class="lbl">Good</div></div>
+  <div class="counter" id="angleBox"><div class="num" id="angleNum">–</div><div class="lbl">Back angle</div></div>
+  <div class="counter"><div class="num" id="badNum">0</div><div class="lbl">Bad form</div></div>
+</header>
+
+<div id="hint" hidden>Loading…</div>
+
+<footer hidden id="controls">
+  <button id="resetBtn">Reset</button>
+  <button id="flipBtn">Flip camera</button>
+  <button id="settingsBtn">Settings</button>
+</footer>
+
+<button id="startBtn">Start workout<small>Prop your phone up sideways-on to the bar</small></button>
+
+<div id="settings">
+  <div id="settingsPanel">
+    <h2>Settings</h2>
+    <div class="setting">
+      <label>Max back angle for a good rep <b id="threshVal">30°</b></label>
+      <input type="range" id="threshSlider" min="10" max="60" step="1" value="30">
+    </div>
+    <div class="setting">
+      <label>Full-extension strictness <b id="extVal">155°</b></label>
+      <input type="range" id="extSlider" min="130" max="170" step="1" value="155">
+    </div>
+    <div class="setting">
+      <div class="row">Sound feedback
+        <label class="switch"><input type="checkbox" id="soundToggle" checked><span></span></label>
+      </div>
+    </div>
+    <div class="setting">
+      <div class="row">Voice announcements
+        <label class="switch"><input type="checkbox" id="voiceToggle"><span></span></label>
+      </div>
+    </div>
+    <button id="doneBtn">Done</button>
+    <p class="note">Back angle = your torso's lean from vertical, measured shoulder-to-hip. A rep counts as
+    good form when your chin clears your hands, you return to full arm extension, and your back never
+    swings past the angle limit (no kipping). Film yourself from the side for accurate angles.</p>
+  </div>
+</div>
+
+<script type="module" src="app.js"></script>
+</body>
+</html>

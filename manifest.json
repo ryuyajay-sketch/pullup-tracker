@@ -1,0 +1,15 @@
+{
+  "name": "PullUp Form",
+  "short_name": "PullUps",
+  "description": "Counts good-form pull-ups by watching your back angle with the camera.",
+  "start_url": ".",
+  "scope": ".",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1020",
+  "theme_color": "#0b1020",
+  "icons": [
+    { "src": "icon-180.png", "sizes": "180x180", "type": "image/png" },
+    { "src": "icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
